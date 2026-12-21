@@ -1,3 +1,6 @@
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from langgraph.graph import StateGraph, START, END
 from typing import TypedDict, Annotated
 from langchain_core.messages import BaseMessage, HumanMessage
@@ -8,6 +11,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+app = FastAPI()
+
 llm = ChatGroq(model="openai/gpt-oss-120b")
 
 
@@ -15,12 +20,14 @@ class ChatState(TypedDict):
     messages: Annotated[list[BaseMessage], add_messages]
 
 
+class ChatRequest(BaseModel):
+    message: str
+    thread_id: str
+
+
 def chat_node(state: ChatState):
-    # take user query from state
     messages = state["messages"]
-    # send to llm
     response = llm.invoke(messages)
-    # response store state
     return {"messages": [response]}
 
 
@@ -28,38 +35,26 @@ checkpoint = MemorySaver()
 
 graph = StateGraph(ChatState)
 
-# add node
 graph.add_node("chat_node", chat_node)
 
-# add edges
 graph.add_edge(START, "chat_node")
 graph.add_edge("chat_node", END)
 
 chatbot = graph.compile(checkpointer=checkpoint)
 
-thread_id = "1"
 
+@app.post("/chat")
+def chat(request: ChatRequest):
 
-while True:
-    user_message = input("\nYou: ")
+    config = {"configurable": {"thread_id": request.thread_id}}
 
-    if user_message.strip().lower() in ["bye", "leave", "quit", "exit"]:
-        print("Aura: See you soon! 👋")
-        break
+    def generate_stream():
+        for message_chunk, metadata in chatbot.stream(
+            {"messages": [HumanMessage(content=request.message)]},
+            config=config,
+            stream_mode="messages",
+        ):
+            if message_chunk.content:
+                yield message_chunk.content
 
-    if not user_message.strip():
-        continue
-
-    config = {"configurable": {"thread_id": thread_id}}
-
-    print("\nAura: ", end="", flush=True)
-
-    for message_chunk, metadata in chatbot.stream(
-        {"messages": [HumanMessage(content=user_message)]},
-        config=config,
-        stream_mode="messages",
-    ):
-        if message_chunk.content:
-            print(message_chunk.content, end="", flush=True)
-
-    print()
+    return StreamingResponse(generate_stream(), media_type="text/plain")

@@ -3,3 +3,6 @@ langchain-core
 langchain-groq
 ipykernel
 python-dotenv
+fastapi
+pydantic
+uvicorn
