@@ -13,9 +13,14 @@ button:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
 .sidebar { width: 260px; flex-shrink: 0; display: none; flex-direction: column; gap: 12px; padding: 12px 8px; background: var(--side); }
 .sidebar.open { display: flex; }
 .new-chat, .thread { flex-shrink: 0; text-align: left; border-radius: 10px; padding: 9px 12px; font-size: 14px; }
-.new-chat:hover, .thread:hover { background: var(--hover); }
-.thread.active { background: var(--surface); }
-.thread { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.new-chat:hover, .row:hover { background: var(--hover); }
+.row.active { background: var(--surface); }
+.row { display: flex; align-items: center; flex-shrink: 0; border-radius: 10px; }
+.delete { flex-shrink: 0; padding: 8px; display: grid; color: var(--muted); opacity: 0; }
+.row:hover .delete, .row:focus-within .delete, .row.active .delete { opacity: 1; }
+.delete:hover { color: #ff9d9d; }
+@media (hover: none) { .delete { opacity: 1; } }
+.thread { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sidebar nav { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 
 .app { flex: 1; min-width: 0; display: flex; flex-direction: column; }

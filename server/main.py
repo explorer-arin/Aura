@@ -9,6 +9,7 @@ from langgraph.graph.message import add_messages
 from langgraph.checkpoint.memory import MemorySaver
 from fastapi.middleware.cors import CORSMiddleware
 import uuid
+from fastapi import HTTPException
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -87,6 +88,7 @@ def chat(request: ChatRequest):
     return StreamingResponse(generate_stream(), media_type="text/plain")
 
 
+# Get threads
 @app.get("/threads")
 def get_threads():
     return [
@@ -96,6 +98,7 @@ def get_threads():
     ]
 
 
+# Get thread by id
 @app.get("/threads/{thread_id}")
 def get_thread(thread_id: str):
     config = {"configurable": {"thread_id": thread_id}}
@@ -105,3 +108,19 @@ def get_thread(thread_id: str):
         {"role": "user" if m.type == "human" else "ai", "text": m.content}
         for m in messages
     ]
+
+
+# Delete thread
+@app.delete("/threads/{thread_id}")
+def delete_thread(thread_id: str):
+
+    if thread_id not in chat_threads:
+        raise HTTPException(status_code=404, detail="Thread not found")
+
+    chat_threads.remove(thread_id)
+
+    message_history.pop(thread_id, None)
+
+    checkpoint.delete_thread(thread_id)
+
+    return {"message": "Thread deleted successfully"}

@@ -20,6 +20,7 @@ export default function App() {
         open={open}
         disabled={busy || loading}
         onSelect={(id) => { chat.openThread(id); closeOnPhone(); }}
+        onDelete={chat.deleteThread}
         onNewChat={() => { chat.newChat(); closeOnPhone(); }}
       />
       <div className={messages.length ? "app" : "app empty"}>

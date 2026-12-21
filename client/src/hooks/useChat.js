@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { streamChat, fetchThreads, fetchMessages } from "../api/chat.js";
+import { streamChat, fetchThreads, fetchMessages, removeThread } from "../api/chat.js";
 
 export default function useChat() {
   const [threads, setThreads] = useState([]);
@@ -79,5 +79,23 @@ export default function useChat() {
     setThreadId(crypto.randomUUID());
   }
 
-  return { threads, threadId, messages, busy, loading, notice, send, stop, openThread, newChat };
+  async function deleteThread(id) {
+    if (busy || loading) return;
+    setLoading(true);
+    setNotice("");
+    try {
+      await removeThread(id);
+      setThreads((all) => all.filter((t) => t.id !== id));
+      if (id === threadId) {
+        setMessages([]);
+        setThreadId(crypto.randomUUID());
+      }
+    } catch {
+      setNotice("Couldn’t delete that chat. Check that the backend is running.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return { deleteThread, threads, threadId, messages, busy, loading, notice, send, stop, openThread, newChat };
 }

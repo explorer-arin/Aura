@@ -26,3 +26,8 @@ async function getJson(path) {
 
 export const fetchThreads = () => getJson("/threads");
 export const fetchMessages = (threadId) => getJson(`/threads/${threadId}`);
+
+export async function removeThread(threadId) {
+  const res = await fetch(`${API_URL}/threads/${threadId}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Server returned ${res.status}`);
+}
