@@ -39,6 +39,7 @@ chatbot = graph.compile(checkpointer=checkpoint)
 
 thread_id = "1"
 
+
 while True:
     user_message = input("\nYou: ")
 
@@ -50,8 +51,15 @@ while True:
         continue
 
     config = {"configurable": {"thread_id": thread_id}}
-    response = chatbot.invoke(
-        {"messages": [HumanMessage(content=user_message)]}, config=config
-    )
 
-    print(f"\nAura: {response['messages'][-1].content}")
+    print("\nAura: ", end="", flush=True)
+
+    for message_chunk, metadata in chatbot.stream(
+        {"messages": [HumanMessage(content=user_message)]},
+        config=config,
+        stream_mode="messages",
+    ):
+        if message_chunk.content:
+            print(message_chunk.content, end="", flush=True)
+
+    print()
