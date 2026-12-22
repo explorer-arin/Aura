@@ -6,3 +6,6 @@ python-dotenv
 fastapi
 pydantic
 uvicorn
+langchain-tavily
+tavily-python
+requests
