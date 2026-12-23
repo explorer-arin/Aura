@@ -67,7 +67,7 @@ def ingest_rag_document(file_path):
 
 
 def get_retriever():
-    DB_PATH = "uploaded_db"
+    DB_PATH = "chroma_db"
 
     if not os.path.exists(DB_PATH):
         return None
