@@ -1,4 +1,5 @@
 import os
+import shutil
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -15,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_community.vectorstores import FAISS
+from langchain_chroma import Chroma
 import uuid
 from fastapi import HTTPException, UploadFile, File
 from dotenv import load_dotenv
@@ -44,7 +45,7 @@ embeddings = HuggingFaceEmbeddings(
 
 
 def ingest_rag_document(file_path):
-    DB_PATH = "uploaded_db"
+    DB_PATH = "chroma_db"
 
     loader = PyPDFLoader(file_path)
     docs = loader.load()
@@ -56,17 +57,22 @@ def ingest_rag_document(file_path):
     if not chunks:
         raise ValueError("No readable content found in the PDF.")
 
-    vector_store = FAISS.from_documents(chunks, embeddings)
-    vector_store.save_local(DB_PATH)
+    # remove existing database before creating a new one
+    if os.path.exists(DB_PATH):
+        shutil.rmtree(DB_PATH)
+
+    vector_store = Chroma.from_documents(
+        documents=chunks, embedding=embeddings, persist_directory=DB_PATH
+    )
 
 
 def get_retriever():
     DB_PATH = "uploaded_db"
 
-    if not os.path.exists(os.path.join(DB_PATH, "index.faiss")):
+    if not os.path.exists(DB_PATH):
         return None
 
-    vector_store = FAISS.load_local(folder_path=DB_PATH, embeddings=embeddings)
+    vector_store = Chroma(persist_directory=DB_PATH, embedding_function=embeddings)
 
     retriever = vector_store.as_retriever(
         search_type="similarity", search_kwargs={"k": 4}

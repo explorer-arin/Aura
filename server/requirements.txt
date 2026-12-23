@@ -11,3 +11,5 @@ tavily-python
 langchain-huggingface 
 sentence-transformers
 requests
+langchain-chroma 
+chromadb
