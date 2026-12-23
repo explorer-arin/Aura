@@ -57,13 +57,14 @@ def ingest_rag_document(file_path):
     if not chunks:
         raise ValueError("No readable content found in the PDF.")
 
-    # remove existing database before creating a new one
-    if os.path.exists(DB_PATH):
-        shutil.rmtree(DB_PATH)
+    # connect to the existing chroma database
+    vector_store = Chroma(persist_directory=DB_PATH, embedding_function=embeddings)
 
-    vector_store = Chroma.from_documents(
-        documents=chunks, embedding=embeddings, persist_directory=DB_PATH
-    )
+    # clear previous PDF data
+    vector_store.reset_collection()
+
+    # add chunks from the newly uploaded PDF
+    vector_store.add_documents(chunks)
 
 
 def get_retriever():

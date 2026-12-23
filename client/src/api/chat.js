@@ -24,6 +24,16 @@ async function getJson(path) {
   return res.json();
 }
 
+export async function uploadPdf(file) {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch(`${API_URL}/upload-pdf`, { method: "POST", body });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail || `Server returned ${res.status}`);
+  }
+}
+
 export const fetchThreads = () => getJson("/threads");
 export const fetchMessages = (threadId) => getJson(`/threads/${threadId}`);
 

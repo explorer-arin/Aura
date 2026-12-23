@@ -57,11 +57,12 @@ main { flex: 1; min-height: 0; overflow-y: auto; }
 .error { color: #ff9d9d; }
 
 footer { width: 100%; max-width: 768px; margin: 0 auto; padding: 8px 16px; }
-.composer { display: flex; align-items: flex-end; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 28px; padding: 8px 8px 8px 20px; box-shadow: 0 4px 24px #0004; }
+.composer { display: flex; align-items: flex-end; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 28px; padding: 8px; box-shadow: 0 4px 24px #0004; }
 .composer:focus-within { border-color: #555; }
 textarea { flex: 1; resize: none; background: none; border: 0; outline: 0; color: var(--text); font: inherit; line-height: 24px; padding: 6px 0; max-height: 200px; }
 .send { width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%; background: var(--text); color: var(--bg); display: grid; place-items: center; }
-.send:disabled { opacity: 0.3; }
+.send:disabled, .composer .icon:disabled { opacity: 0.3; }
+.composer .icon { flex-shrink: 0; border-radius: 50%; }
 .hint { text-align: center; font-size: 12px; color: var(--muted); padding-top: 8px; }
 
 .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
