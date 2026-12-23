@@ -8,4 +8,6 @@ pydantic
 uvicorn
 langchain-tavily
 tavily-python
+langchain-huggingface 
+sentence-transformers
 requests

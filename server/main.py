@@ -4,7 +4,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from langgraph.graph import StateGraph, START, END
 from typing import TypedDict, Annotated
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_groq import ChatGroq
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
@@ -12,8 +12,12 @@ from langchain_tavily import TavilySearch
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import MemorySaver
 from fastapi.middleware.cors import CORSMiddleware
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_community.vectorstores import FAISS
 import uuid
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile, File
 from dotenv import load_dotenv
 import requests
 import math
@@ -30,6 +34,45 @@ app.add_middleware(
 )
 
 llm = ChatGroq(model="openai/gpt-oss-120b")
+
+
+# ---------------------------- Added RAG functionality ---------------------------- #
+
+embeddings = HuggingFaceEmbeddings(
+    model_name="sentence-transformers/all-MiniLM-L6-v2",
+)
+
+
+def ingest_rag_document(file_path):
+    DB_PATH = "uploaded_db"
+
+    loader = PyPDFLoader(file_path)
+    docs = loader.load()
+
+    splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+
+    chunks = splitter.split_documents(docs)
+
+    if not chunks:
+        raise ValueError("No readable content found in the PDF.")
+
+    vector_store = FAISS.from_documents(chunks, embeddings)
+    vector_store.save_local(DB_PATH)
+
+
+def get_retriever():
+    DB_PATH = "uploaded_db"
+
+    if not os.path.exists(os.path.join(DB_PATH, "index.faiss")):
+        return None
+
+    vector_store = FAISS.load_local(folder_path=DB_PATH, embeddings=embeddings)
+
+    retriever = vector_store.as_retriever(
+        search_type="similarity", search_kwargs={"k": 4}
+    )
+
+    return retriever
 
 
 # ---------------------------- tools ---------------------------- #
@@ -72,10 +115,48 @@ def get_stock_price(symbol: str) -> dict:
     return r.json()
 
 
-# Make tool list
-tools = [search_tool, calculator, get_stock_price]
+@tool
+def rag_tool(query: str) -> str:
+    """
+    Retrieve relevant information from the uploaded PDF document.
 
-# Make the llm aware about tools
+    Use this tool when the user asks factual or conceptual questions
+    that may be answered using the stored PDF documents.
+
+    Args:
+        query: The question or search query used to retrieve PDF content.
+    """
+
+    retriever = get_retriever()
+
+    if retriever is None:
+        return "No PDF document has been uploaded yet. Please upload a PDF first."
+
+    documents = retriever.invoke(query)
+
+    if not documents:
+        return "No relevant information was found in the PDF."
+
+    formatted_documents = []
+
+    for index, document in enumerate(documents, start=1):
+
+        source = document.metadata.get("source", "Unknown source")
+        page = document.metadata.get("page", "Unknown page")
+
+        formatted_documents.append(
+            f"Document {index}\n"
+            f"Source: {source}\n"
+            f"Page: {page}\n"
+            f"Content: {document.page_content}"
+        )
+
+    return "\n\n".join(formatted_documents)
+
+
+tools = [search_tool, calculator, get_stock_price, rag_tool]
+
+# make the llm aware about tools
 llm_with_tools = llm.bind_tools(tools)
 
 
@@ -111,7 +192,25 @@ class ChatRequest(BaseModel):
 def chat_node(state: ChatState):
     """LLM node that may answer or request a tool call"""
 
-    messages = state["messages"]
+    # RAG instructions (NEW)
+
+    system_message = SystemMessage(
+        content=(
+            "You are Aura AI, a helpful agentic chatbot with access to several tools.\n\n"
+            "Tool usage instructions:\n"
+            "- Use rag_tool for questions about uploaded PDFs or documents, always retrieve relevant document content before answering PDF-related questions.\n"
+            "- Use search_tool for current events, recent information, or information that requires an internet search.\n"
+            "- Use calculator for mathematical calculations.\n"
+            "- Use get_stock_price when the user asks for the current price of a stock.\n\n"
+            "Answer general questions directly when no tool is required. "
+            "Do not invent information from uploaded documents. "
+            "If the user asks about a PDF but no document is available, "
+            "ask them to upload a PDF. "
+            "After receiving a tool result, provide a clear and helpful final answer."
+        )
+    )
+
+    messages = [system_message, *state["messages"]]
 
     response = llm_with_tools.invoke(messages)
 
@@ -141,7 +240,46 @@ checkpoint = MemorySaver()
 chatbot = graph.compile(checkpointer=checkpoint)
 
 
-# ------------------------------- Aura API ------------------------------ #
+# ------------------------------- RAG API ------------------------------ #
+
+
+@app.post("/upload-pdf")
+async def upload_pdf(file: UploadFile = File(...)):
+
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
+
+    os.makedirs("uploads", exist_ok=True)
+
+    file_path = os.path.join("uploads", os.path.basename(file.filename))
+
+    try:
+        content = await file.read()
+
+        if not content:
+            raise HTTPException(status_code=400, detail="Uploaded PDF is empty.")
+
+        with open(file_path, "wb") as f:
+            f.write(content)
+
+        ingest_rag_document(file_path)
+
+        return {
+            "message": "PDF uploaded and processed successfully.",
+            "filename": file.filename,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PDF processing failed: {str(e)}")
+
+    finally:
+        await file.close()
+
+
+# ------------------------------- Aura API -------------------------------- #
 
 
 @app.post("/chat")
